@@ -4,7 +4,7 @@ Tags: fiskalizacija, fiskalni racun, woocommerce, serbia, esir
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -101,6 +101,9 @@ The plugin tries again after 1 minute, 5 minutes, 30 minutes and up to 12 hours.
 4. Order actions: send the fiscal receipt PDF to the customer.
 
 == Changelog ==
+
+= 1.0.1 =
+* Order box: long button labels wrap instead of overflowing the box.
 
 = 1.0.0 =
 * First version: orders to Solve.rs, receipts and refunds back to the order with their PDFs (send to the customer from the order), advance receipts, pro forma invoices, PIB field, stock and product list.

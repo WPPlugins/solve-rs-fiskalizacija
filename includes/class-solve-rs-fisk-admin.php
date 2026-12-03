@@ -12,6 +12,12 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Solve_Rs_Fisk_Admin {
 
+	/**
+	 * Buttons in the narrow order box (side column): the label wraps to more lines and the button
+	 * stays inside the box (a WordPress button is single-line with a fixed height by default).
+	 */
+	const BOX_BUTTON_STYLE = 'display:block;width:100%;box-sizing:border-box;white-space:normal;height:auto;min-height:30px;line-height:1.4;padding:6px 10px;text-align:center';
+
 	const PAGE = 'solve-rs-fiskalizacija';
 	const CAP  = 'manage_woocommerce';
 
@@ -557,7 +563,7 @@ final class Solve_Rs_Fisk_Admin {
 			}
 			$has_pdf = null !== Solve_Rs_Fisk_Pdf::file_path( $order, 'receipt' );
 			echo '<p><a href="' . esc_url( Solve_Rs_Fisk_Pdf::url( $order, 'receipt' ) ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $has_pdf ? __( 'Open the receipt PDF', 'solve-rs-fiskalizacija' ) : __( 'Get the receipt PDF from Solve.rs', 'solve-rs-fiskalizacija' ) ) . '</a></p>';
-			echo '<p><a class="button button-primary" href="' . esc_url( Solve_Rs_Fisk_Pdf::send_url( $order ) ) . '">' . esc_html__( 'Send the fiscal receipt to the customer', 'solve-rs-fiskalizacija' ) . '</a></p>';
+			echo '<p><a class="button button-primary" style="' . esc_attr( self::BOX_BUTTON_STYLE ) . '" href="' . esc_url( Solve_Rs_Fisk_Pdf::send_url( $order ) ) . '">' . esc_html__( 'Send the fiscal receipt to the customer', 'solve-rs-fiskalizacija' ) . '</a></p>';
 			$sent = (string) $order->get_meta( Solve_Rs_Fisk_Pdf::META_SENT );
 			if ( '' !== $sent ) {
 				/* translators: %s: date and time. */
@@ -604,7 +610,7 @@ final class Solve_Rs_Fisk_Admin {
 				),
 				'solve_rs_fisk_resend'
 			);
-			echo '<p><a class="button" href="' . esc_url( $url ) . '">' . esc_html__( 'Send to Solve.rs again', 'solve-rs-fiskalizacija' ) . '</a></p>';
+			echo '<p><a class="button" style="' . esc_attr( self::BOX_BUTTON_STYLE ) . '" href="' . esc_url( $url ) . '">' . esc_html__( 'Send to Solve.rs again', 'solve-rs-fiskalizacija' ) . '</a></p>';
 		}
 	}
 }
