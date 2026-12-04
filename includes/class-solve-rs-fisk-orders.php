@@ -33,6 +33,7 @@ final class Solve_Rs_Fisk_Orders {
 	const META_PROFORMA_URL = '_solve_proforma_url';
 	const META_SYNC_ERROR   = '_solve_sync_error';
 	const META_SENT_AT      = '_solve_sent_at';
+	const META_IPS_MODE     = '_solve_ips_mode';
 
 	/**
 	 * Hooks.
@@ -111,23 +112,28 @@ final class Solve_Rs_Fisk_Orders {
 	}
 
 	/**
-	 * Sends the order and saves the answer. Called by Action Scheduler.
+	 * Sends the order and saves the answer. Called by Action Scheduler (and right away at the IPS
+	 * checkout, so the pro forma invoice is ready for the thank-you page and the email).
 	 *
 	 * @param int $order_id Order ID.
 	 * @param int $attempt  Retry number.
+	 * @param int $timeout  Seconds to wait for Solve.rs.
+	 * @return bool Whether Solve.rs accepted the order.
 	 */
-	public static function push( $order_id, $attempt = 0 ) {
+	public static function push( $order_id, $attempt = 0, $timeout = 20 ) {
 		$order = wc_get_order( (int) $order_id );
 		if ( ! $order || ! self::should_sync( $order ) || ! Solve_Rs_Fisk_Settings::is_configured() ) {
-			return;
+			return false;
 		}
-		$result = Solve_Rs_Fisk_Api::request( 'POST', '/api/v1/orders', self::payload( $order ) );
+		$result = Solve_Rs_Fisk_Api::request( 'POST', '/api/v1/orders', self::payload( $order ), (int) $timeout );
 		if ( $result['ok'] && isset( $result['body']['order'] ) && is_array( $result['body']['order'] ) ) {
 			$order->delete_meta_data( self::META_SYNC_ERROR );
 			$order->update_meta_data( self::META_SENT_AT, time() );
 			self::apply_view( $order, $result['body']['order'] );
 			$order->save();
-			return;
+			// Now that Solve.rs knows the order, its products follow (stock changed by the order).
+			Solve_Rs_Fisk_Catalog::queue_products_of( $order );
+			return true;
 		}
 		$order->update_meta_data( self::META_SYNC_ERROR, $result['error'] );
 		$order->save();
@@ -142,12 +148,13 @@ final class Solve_Rs_Fisk_Orders {
 				),
 				self::GROUP
 			);
-			return;
+			return false;
 		}
 		$order->add_order_note(
 			/* translators: %s: error message from Solve.rs. */
 			sprintf( __( 'Solve.rs did not accept the order: %s', 'solve-rs-fiskalizacija' ), $result['error'] )
 		);
+		return false;
 	}
 
 	/**
@@ -171,6 +178,31 @@ final class Solve_Rs_Fisk_Orders {
 		if ( ! empty( $view['refund'] ) && is_array( $view['refund'] ) ) {
 			self::save_refund( $order, $view['refund'] );
 		}
+		if ( ! empty( $view['proforma'] ) && is_array( $view['proforma'] ) ) {
+			self::save_proforma( $order, $view['proforma'] );
+		}
+	}
+
+	/**
+	 * Pro forma invoice with an IPS QR code for a bank transfer or an IPS payment (from the
+	 * `proforma.created` event or from the answer to the order).
+	 *
+	 * @param WC_Order $order    Order.
+	 * @param array    $proforma Pro forma (number, total, valid_until, url, emailed).
+	 */
+	public static function save_proforma( $order, array $proforma ) {
+		$number = isset( $proforma['number'] ) ? sanitize_text_field( (string) $proforma['number'] ) : '';
+		if ( '' === $number ) {
+			return;
+		}
+		$order->update_meta_data( self::META_PROFORMA, $number );
+		$order->update_meta_data( self::META_PROFORMA_URL, isset( $proforma['url'] ) ? esc_url_raw( (string) $proforma['url'] ) : '' );
+		self::note_once(
+			$order,
+			'proforma:' . $number,
+			/* translators: %s: pro forma invoice number. */
+			sprintf( __( 'Pro forma invoice %s with an IPS QR code was made in Solve.rs. The fiscal receipt follows when the payment arrives.', 'solve-rs-fiskalizacija' ), $number )
+		);
 	}
 
 	/**
@@ -389,7 +421,14 @@ final class Solve_Rs_Fisk_Orders {
 				'amount' => round( $shipping, 2 ),
 			) : null,
 			'note'           => $order->get_customer_note() ? self::cut( $order->get_customer_note(), 500 ) : null,
+			// Whether WooCommerce already took the items off its stock (paid or on hold): Solve.rs then
+			// counts the order in the stock it expects here, and never takes it off twice.
+			'stock_reduced'  => self::stock_reduced( $order ),
 		);
+		$ips = (string) $order->get_meta( self::META_IPS_MODE );
+		if ( in_array( $ips, array( 'proforma', 'direct' ), true ) ) {
+			$payload['ips'] = $ips;
+		}
 		/**
 		 * Order data sent to Solve.rs.
 		 *
@@ -397,6 +436,20 @@ final class Solve_Rs_Fisk_Orders {
 		 * @param WC_Order $order   Order.
 		 */
 		return (array) apply_filters( 'solve_rs_fisk_order_payload', $payload, $order );
+	}
+
+	/**
+	 * Whether WooCommerce has reduced the stock for this order.
+	 *
+	 * @param WC_Order $order Order.
+	 * @return bool
+	 */
+	public static function stock_reduced( $order ) {
+		$store = $order->get_data_store();
+		if ( is_object( $store ) && method_exists( $store, 'get_stock_reduced' ) ) {
+			return (bool) $store->get_stock_reduced( $order->get_id() );
+		}
+		return 'yes' === $order->get_meta( '_order_stock_reduced' ) || '1' === (string) $order->get_meta( '_order_stock_reduced' );
 	}
 
 	/**

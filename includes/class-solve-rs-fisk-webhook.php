@@ -1,6 +1,7 @@
 <?php
 /**
- * Events from Solve.rs: receipt issued, refund, advance, pro forma, stock, error.
+ * Events from Solve.rs: receipt issued, refund, advance, pro forma, paid, stock, price and SKU,
+ * “send all products”, error.
  *
  * @package SolveRsFiskalizacija
  */
@@ -115,8 +116,34 @@ final class Solve_Rs_Fisk_Webhook {
 					),
 					200
 				);
+			case 'product.changed':
+				$result = Solve_Rs_Fisk_Catalog::apply_product( isset( $data['items'] ) && is_array( $data['items'] ) ? $data['items'] : array() );
+				return new WP_REST_Response(
+					array(
+						'ok'      => true,
+						'updated' => $result['updated'],
+						'errors'  => $result['errors'],
+					),
+					200
+				);
+			case 'catalog.sync':
+				Solve_Rs_Fisk_Catalog::queue_all( isset( $data['request_id'] ) ? (string) $data['request_id'] : '' );
+				return new WP_REST_Response(
+					array(
+						'ok'      => true,
+						'queued'  => true,
+						'version' => SOLVE_RS_FISK_VERSION,
+					),
+					200
+				);
 			case 'webhook.test':
-				return new WP_REST_Response( array( 'ok' => true ), 200 );
+				return new WP_REST_Response(
+					array(
+						'ok'      => true,
+						'version' => SOLVE_RS_FISK_VERSION,
+					),
+					200
+				);
 		}
 		$order = self::order_for( $data );
 		if ( ! $order ) {
@@ -147,7 +174,10 @@ final class Solve_Rs_Fisk_Webhook {
 				Solve_Rs_Fisk_Pdf::schedule( $order->get_id(), 'advance' );
 				break;
 			case 'proforma.created':
-				self::save_proforma( $order, isset( $data['proforma'] ) && is_array( $data['proforma'] ) ? $data['proforma'] : array() );
+				Solve_Rs_Fisk_Orders::save_proforma( $order, isset( $data['proforma'] ) && is_array( $data['proforma'] ) ? $data['proforma'] : array() );
+				break;
+			case 'order.paid':
+				Solve_Rs_Fisk_Ips::paid( $order );
 				break;
 			case 'order.failed':
 				$error = isset( $data['error'] ) ? sanitize_text_field( (string) $data['error'] ) : '';
@@ -197,27 +227,6 @@ final class Solve_Rs_Fisk_Webhook {
 			'advance:' . $pfr,
 			/* translators: %s: fiscal receipt number (PFR). */
 			sprintf( __( 'Advance fiscal receipt issued in Solve.rs: %s. The final receipt follows when the order is shipped.', 'solve-rs-fiskalizacija' ), $pfr )
-		);
-	}
-
-	/**
-	 * Pro forma invoice with an IPS QR code for a bank transfer.
-	 *
-	 * @param WC_Order $order    Order.
-	 * @param array    $proforma Pro forma (number, total, valid_until, url, emailed).
-	 */
-	private static function save_proforma( $order, array $proforma ) {
-		$number = isset( $proforma['number'] ) ? sanitize_text_field( (string) $proforma['number'] ) : '';
-		if ( '' === $number ) {
-			return;
-		}
-		$order->update_meta_data( Solve_Rs_Fisk_Orders::META_PROFORMA, $number );
-		$order->update_meta_data( Solve_Rs_Fisk_Orders::META_PROFORMA_URL, isset( $proforma['url'] ) ? esc_url_raw( (string) $proforma['url'] ) : '' );
-		Solve_Rs_Fisk_Orders::note_once(
-			$order,
-			'proforma:' . $number,
-			/* translators: %s: pro forma invoice number. */
-			sprintf( __( 'Pro forma invoice %s with an IPS QR code was made in Solve.rs. The fiscal receipt follows when the payment arrives.', 'solve-rs-fiskalizacija' ), $number )
 		);
 	}
 }

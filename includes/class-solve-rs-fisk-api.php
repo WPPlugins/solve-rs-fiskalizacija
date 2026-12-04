@@ -35,9 +35,11 @@ final class Solve_Rs_Fisk_Api {
 			'method'  => $method,
 			'timeout' => $timeout,
 			'headers' => array(
-				'Authorization' => 'Bearer ' . $key,
-				'Accept'        => 'application/json',
-				'User-Agent'    => 'SolveRsFiskalizacija/' . SOLVE_RS_FISK_VERSION,
+				'Authorization'  => 'Bearer ' . $key,
+				'Accept'         => 'application/json',
+				'User-Agent'     => 'SolveRsFiskalizacija/' . SOLVE_RS_FISK_VERSION,
+				// Solve.rs turns on what this version knows (two-way product sync from 1.0.2).
+				'X-Solve-Plugin' => SOLVE_RS_FISK_VERSION,
 			),
 		);
 		if ( null !== $body ) {
@@ -69,6 +71,67 @@ final class Solve_Rs_Fisk_Api {
 			'status' => $status,
 			'body'   => $data,
 			'error'  => $error,
+		);
+	}
+
+	/**
+	 * GET that returns a file (image, PDF) instead of JSON.
+	 *
+	 * @param string $path    Path starting with /api/v1/.
+	 * @param string $accept  Expected content type.
+	 * @param int    $timeout Seconds.
+	 * @return array{ok: bool, status: int, body: string, error: string}
+	 */
+	public static function download( $path, $accept, $timeout = 20 ) {
+		$key = (string) Solve_Rs_Fisk_Settings::get( 'api_key' );
+		if ( '' === $key ) {
+			return array(
+				'ok'     => false,
+				'status' => 0,
+				'body'   => '',
+				'error'  => __( 'The Solve.rs API key is not set.', 'solve-rs-fiskalizacija' ),
+			);
+		}
+		$response = wp_remote_get(
+			Solve_Rs_Fisk_Settings::api_url() . $path,
+			array(
+				'timeout' => $timeout,
+				'headers' => array(
+					'Authorization'  => 'Bearer ' . $key,
+					'Accept'         => $accept,
+					'User-Agent'     => 'SolveRsFiskalizacija/' . SOLVE_RS_FISK_VERSION,
+					'X-Solve-Plugin' => SOLVE_RS_FISK_VERSION,
+				),
+			)
+		);
+		if ( is_wp_error( $response ) ) {
+			return array(
+				'ok'     => false,
+				'status' => 0,
+				'body'   => '',
+				'error'  => $response->get_error_message(),
+			);
+		}
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		$type   = (string) wp_remote_retrieve_header( $response, 'content-type' );
+		$body   = (string) wp_remote_retrieve_body( $response );
+		if ( 200 === $status && 0 === strpos( $type, $accept ) ) {
+			return array(
+				'ok'     => true,
+				'status' => $status,
+				'body'   => $body,
+				'error'  => '',
+			);
+		}
+		$data = json_decode( $body, true );
+		return array(
+			'ok'     => false,
+			'status' => $status,
+			'body'   => '',
+			'error'  => is_array( $data ) && isset( $data['error'] ) && is_string( $data['error'] )
+				? $data['error']
+				/* translators: %d: HTTP status code. */
+				: sprintf( __( 'Solve.rs answered with HTTP %d.', 'solve-rs-fiskalizacija' ), $status ),
 		);
 	}
 

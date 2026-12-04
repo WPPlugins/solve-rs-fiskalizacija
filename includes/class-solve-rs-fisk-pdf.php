@@ -186,7 +186,7 @@ final class Solve_Rs_Fisk_Pdf {
 	 *
 	 * @return WP_Filesystem_Base|null
 	 */
-	private static function fs() {
+	public static function fs() {
 		global $wp_filesystem;
 		if ( ! $wp_filesystem ) {
 			require_once ABSPATH . 'wp-admin/includes/file.php';

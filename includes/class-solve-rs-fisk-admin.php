@@ -244,7 +244,9 @@ final class Solve_Rs_Fisk_Admin {
 			'stock_check'    => empty( $_POST['stock_check'] ) ? 'no' : 'yes',
 			'pdf_attach'     => empty( $_POST['pdf_attach'] ) ? 'no' : 'yes',
 			'pdf_auto_email' => empty( $_POST['pdf_auto_email'] ) ? 'no' : 'yes',
+			'ips_mode'       => isset( $_POST['ips_mode'] ) && 'direct' === sanitize_key( wp_unslash( $_POST['ips_mode'] ) ) ? 'direct' : 'proforma',
 		);
+		Solve_Rs_Fisk_Ips::set_enabled( ! empty( $_POST['ips_enabled'] ) );
 		if ( '' !== $key ) {
 			$patch['api_key'] = $key;
 		}
@@ -404,6 +406,12 @@ final class Solve_Rs_Fisk_Admin {
 						<?php if ( ! empty( $shop['proforma'] ) ) : ?>
 							<li><?php esc_html_e( 'Bank transfer orders get a pro forma invoice with an IPS QR code.', 'solve-rs-fiskalizacija' ); ?></li>
 						<?php endif; ?>
+						<?php if ( ! empty( $shop['site_sync'] ) ) : ?>
+							<li><?php esc_html_e( 'Two-way sync: stock, prices and SKUs you change here are sent to Solve.rs, and changes made in Solve.rs come back here. The site is the main source.', 'solve-rs-fiskalizacija' ); ?></li>
+						<?php endif; ?>
+						<?php if ( Solve_Rs_Fisk_Ips::enabled() ) : ?>
+							<li><?php echo 'direct' === Solve_Rs_Fisk_Ips::mode() ? esc_html__( 'IPS payment is on: the customer gets an IPS QR code on the thank-you page and in the order email.', 'solve-rs-fiskalizacija' ) : esc_html__( 'IPS payment is on: the customer gets a pro forma invoice with an IPS QR code.', 'solve-rs-fiskalizacija' ); ?></li>
+						<?php endif; ?>
 						<?php if ( ! empty( $shop['paused'] ) ) : ?>
 							<li><strong><?php esc_html_e( 'The shop is paused in Solve.rs.', 'solve-rs-fiskalizacija' ); ?></strong></li>
 						<?php endif; ?>
@@ -471,6 +479,18 @@ final class Solve_Rs_Fisk_Admin {
 						</td>
 					</tr>
 					<tr>
+						<th scope="row"><?php esc_html_e( 'IPS payment', 'solve-rs-fiskalizacija' ); ?></th>
+						<td>
+							<label><input type="checkbox" name="ips_enabled" value="1" <?php checked( Solve_Rs_Fisk_Ips::enabled() ); ?> /> <?php esc_html_e( 'Enable IPS payment', 'solve-rs-fiskalizacija' ); ?></label>
+							<p class="description"><?php esc_html_e( 'A payment method at checkout: the customer scans an IPS QR code in a banking app. The money goes to your bank account from Solve.rs (company settings), and when the payment reaches the bank statement in Solve.rs, the order becomes paid and gets its fiscal receipt. Prices must be in dinars (RSD).', 'solve-rs-fiskalizacija' ); ?></p>
+							<fieldset style="margin-top:6px">
+								<label><input type="radio" name="ips_mode" value="proforma" <?php checked( 'proforma', Solve_Rs_Fisk_Ips::mode() ); ?> /> <?php esc_html_e( 'With a pro forma invoice — Solve.rs makes a pro forma invoice with the IPS QR code and emails it to the customer', 'solve-rs-fiskalizacija' ); ?></label><br />
+								<label><input type="radio" name="ips_mode" value="direct" <?php checked( 'direct', Solve_Rs_Fisk_Ips::mode() ); ?> /> <?php esc_html_e( 'QR code only — on the thank-you page and in the order email, with a payment reference tied to the order', 'solve-rs-fiskalizacija' ); ?></label>
+							</fieldset>
+							<p class="description"><?php esc_html_e( 'The title and description at checkout are changed in WooCommerce → Settings → Payments → IPS QR (Solve.rs).', 'solve-rs-fiskalizacija' ); ?></p>
+						</td>
+					</tr>
+					<tr>
 						<th scope="row"><?php esc_html_e( 'Receipt PDF', 'solve-rs-fiskalizacija' ); ?></th>
 						<td>
 							<p class="description" style="margin-top:0"><?php esc_html_e( 'The PDF of every fiscal receipt is downloaded from Solve.rs and kept with the order: you and the customer can open it, and you can send it from the order (“Send the fiscal receipt to the customer”).', 'solve-rs-fiskalizacija' ); ?></p>
@@ -494,7 +514,15 @@ final class Solve_Rs_Fisk_Admin {
 					<?php self::button( 'solve_rs_fisk_catalog', __( 'Send products to Solve.rs', 'solve-rs-fiskalizacija' ) ); ?>
 					<?php self::button( 'solve_rs_fisk_disconnect', __( 'Disconnect', 'solve-rs-fiskalizacija' ), true ); ?>
 				</p>
-				<p class="description"><?php esc_html_e( 'Products are sent so they can be linked with the warehouse in Solve.rs; then the receipt uses the warehouse product and stock follows sales.', 'solve-rs-fiskalizacija' ); ?></p>
+				<p class="description"><?php esc_html_e( 'Products are sent so they can be linked with the warehouse in Solve.rs; then the receipt uses the warehouse product and stock follows sales. Saved products and the products of every new order are sent by themselves; the “Sync” button in Solve.rs does the same as this button.', 'solve-rs-fiskalizacija' ); ?></p>
+				<?php if ( (int) $s['catalog_sent_at'] > 0 ) : ?>
+					<p class="description">
+						<?php
+						/* translators: %s: date and time. */
+						echo esc_html( sprintf( __( 'All products last sent: %s', 'solve-rs-fiskalizacija' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $s['catalog_sent_at'] ) ) );
+						?>
+					</p>
+				<?php endif; ?>
 			<?php endif; ?>
 		</div>
 		<?php
@@ -586,6 +614,10 @@ final class Solve_Rs_Fisk_Admin {
 			echo '' !== $d['refund_url'] ? '<a href="' . esc_url( $d['refund_url'] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $d['refund'] ) . '</a>' : esc_html( $d['refund'] );
 			echo ' · <a href="' . esc_url( Solve_Rs_Fisk_Pdf::url( $order, 'refund' ) ) . '" target="_blank" rel="noopener noreferrer">PDF</a>';
 			echo '</p>';
+		}
+		$ips = Solve_Rs_Fisk_Ips::data( $order );
+		if ( $ips && ! empty( $ips['reference'] ) ) {
+			echo '<p>' . esc_html__( 'IPS payment reference:', 'solve-rs-fiskalizacija' ) . '<br /><code>' . esc_html( $ips['reference'] ) . '</code></p>';
 		}
 		if ( '' !== $d['proforma'] ) {
 			echo '<p>' . esc_html__( 'Pro forma invoice:', 'solve-rs-fiskalizacija' ) . ' ';

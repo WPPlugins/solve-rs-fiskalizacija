@@ -21,16 +21,18 @@ final class Solve_Rs_Fisk_Settings {
 	 */
 	public static function defaults() {
 		return array(
-			'api_key'        => '',
-			'webhook_secret' => '',
-			'pib_field'      => 'yes',
-			'stock_check'    => 'no',
-			'pdf_attach'     => 'yes',
-			'pdf_auto_email' => 'no',
-			'connected_at'   => 0,
-			'checked_at'     => 0,
-			'shop'           => array(),
-			'last_error'     => '',
+			'api_key'         => '',
+			'webhook_secret'  => '',
+			'pib_field'       => 'yes',
+			'stock_check'     => 'no',
+			'pdf_attach'      => 'yes',
+			'pdf_auto_email'  => 'no',
+			'ips_mode'        => 'proforma',
+			'catalog_sent_at' => 0,
+			'connected_at'    => 0,
+			'checked_at'      => 0,
+			'shop'            => array(),
+			'last_error'      => '',
 		);
 	}
 

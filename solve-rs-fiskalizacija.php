@@ -2,8 +2,8 @@
 /**
  * Plugin Name:          Solve.rs Fiskalizacija
  * Plugin URI:           https://solve.rs/proizvodi
- * Description:          Fiscal receipts for WooCommerce orders through the Solve.rs online cash register (Serbia). Orders are fiscalized automatically, the receipt number and verification link go to the order and to the customer, and stock can follow your Solve.rs warehouse.
- * Version:              1.0.1
+ * Description:          Fiscal receipts for WooCommerce orders through the Solve.rs online cash register (Serbia). Orders are fiscalized automatically, the receipt number and verification link go to the order and to the customer, stock, prices and SKUs stay in sync with your Solve.rs warehouse, and customers can pay with an IPS QR code.
+ * Version:              1.0.2
  * Requires at least:    6.4
  * Requires PHP:         7.4
  * Requires Plugins:     woocommerce
@@ -21,7 +21,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'SOLVE_RS_FISK_VERSION', '1.0.1' );
+define( 'SOLVE_RS_FISK_VERSION', '1.0.2' );
 define( 'SOLVE_RS_FISK_FILE', __FILE__ );
 define( 'SOLVE_RS_FISK_DIR', plugin_dir_path( __FILE__ ) );
 
@@ -33,6 +33,7 @@ require_once SOLVE_RS_FISK_DIR . 'includes/class-solve-rs-fisk-catalog.php';
 require_once SOLVE_RS_FISK_DIR . 'includes/class-solve-rs-fisk-checkout.php';
 require_once SOLVE_RS_FISK_DIR . 'includes/class-solve-rs-fisk-display.php';
 require_once SOLVE_RS_FISK_DIR . 'includes/class-solve-rs-fisk-pdf.php';
+require_once SOLVE_RS_FISK_DIR . 'includes/class-solve-rs-fisk-ips.php';
 require_once SOLVE_RS_FISK_DIR . 'includes/class-solve-rs-fisk-admin.php';
 
 /**
@@ -53,12 +54,16 @@ function solve_rs_fisk_boot() {
 	if ( ! class_exists( 'WooCommerce' ) ) {
 		return;
 	}
+	if ( class_exists( 'WC_Payment_Gateway' ) ) {
+		require_once SOLVE_RS_FISK_DIR . 'includes/class-solve-rs-fisk-gateway.php';
+	}
 	Solve_Rs_Fisk_Orders::init();
 	Solve_Rs_Fisk_Webhook::init();
 	Solve_Rs_Fisk_Catalog::init();
 	Solve_Rs_Fisk_Checkout::init();
 	Solve_Rs_Fisk_Display::init();
 	Solve_Rs_Fisk_Pdf::init();
+	Solve_Rs_Fisk_Ips::init();
 	if ( is_admin() ) {
 		Solve_Rs_Fisk_Admin::init();
 	}

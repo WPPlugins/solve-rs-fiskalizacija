@@ -1,7 +1,7 @@
 <?php
 /**
- * What the customer sees: the fiscal receipt link on the order page and in emails, and the
- * pro forma invoice for a bank transfer.
+ * What the customer sees: the fiscal receipt link on the order page and in emails, the pro forma
+ * invoice for a bank transfer and the IPS QR code (Solve_Rs_Fisk_Ips).
  *
  * @package SolveRsFiskalizacija
  */
@@ -48,8 +48,13 @@ final class Solve_Rs_Fisk_Display {
 		if ( ! $order instanceof WC_Order ) {
 			return;
 		}
+		// IPS payment: the QR code (on the thank-you page it is at the top, see Solve_Rs_Fisk_Ips::thankyou()).
+		$ips = Solve_Rs_Fisk_Ips::GATEWAY === $order->get_payment_method();
+		if ( $ips && ! is_order_received_page() ) {
+			Solve_Rs_Fisk_Ips::render( $order );
+		}
 		$d = self::data( $order );
-		if ( '' === $d['pfr'] && '' === $d['proforma'] ) {
+		if ( '' === $d['pfr'] && ( '' === $d['proforma'] || $ips ) ) {
 			return;
 		}
 		echo '<section class="solve-rs-fiscal" style="margin:1.5em 0">';
@@ -69,7 +74,7 @@ final class Solve_Rs_Fisk_Display {
 			if ( '' !== $d['refund'] && '' !== $d['refund_url'] ) {
 				echo '<p><a href="' . esc_url( $d['refund_url'] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Refund receipt', 'solve-rs-fiskalizacija' ) . '</a></p>';
 			}
-		} elseif ( '' !== $d['proforma_url'] && ! $order->is_paid() ) {
+		} elseif ( '' !== $d['proforma_url'] && ! $order->is_paid() && ! $ips ) {
 			echo '<p>' . esc_html__( 'Pay by bank transfer using the pro forma invoice; it has an IPS QR code for your banking app.', 'solve-rs-fiskalizacija' ) . '</p>';
 			echo '<p><a href="' . esc_url( $d['proforma_url'] ) . '" target="_blank" rel="noopener noreferrer">' . esc_html(
 				/* translators: %s: pro forma invoice number. */
