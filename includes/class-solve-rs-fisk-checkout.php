@@ -19,6 +19,12 @@ final class Solve_Rs_Fisk_Checkout {
 	/** Field ID in the block checkout. */
 	const BLOCK_FIELD = 'solve-rs-fiskalizacija/pib';
 
+	/** 1.0.4: buyer type (individual / company) and company registration number (MB). */
+	const META_TYPE        = '_billing_customer_type';
+	const META_MB          = '_billing_mb';
+	const BLOCK_TYPE_FIELD = 'solve-rs-fiskalizacija/customer-type';
+	const BLOCK_MB_FIELD   = 'solve-rs-fiskalizacija/mb';
+
 	/**
 	 * Hooks.
 	 */
@@ -67,6 +73,26 @@ final class Solve_Rs_Fisk_Checkout {
 	 * @return array
 	 */
 	public static function billing_fields( $fields ) {
+		$fields['billing_customer_type'] = array(
+			'type'     => 'select',
+			'label'    => __( 'I am buying as', 'solve-rs-fiskalizacija' ),
+			'options'  => array(
+				'individual' => __( 'Individual', 'solve-rs-fiskalizacija' ),
+				'business'   => __( 'Company', 'solve-rs-fiskalizacija' ),
+			),
+			'required' => false,
+			'class'    => array( 'form-row-wide' ),
+			'priority' => 25,
+			'default'  => 'individual',
+		);
+		$fields['billing_mb'] = array(
+			'label'       => __( 'Company registration number (MB)', 'solve-rs-fiskalizacija' ),
+			'description' => __( 'For companies: 8 digits.', 'solve-rs-fiskalizacija' ),
+			'required'    => false,
+			'class'       => array( 'form-row-wide' ),
+			'priority'    => 36,
+			'maxlength'   => 8,
+		);
 		$fields['billing_pib'] = array(
 			'label'       => self::label(),
 			'description' => __( 'For companies: the receipt then carries your tax number.', 'solve-rs-fiskalizacija' ),
@@ -85,6 +111,38 @@ final class Solve_Rs_Fisk_Checkout {
 		if ( ! function_exists( 'woocommerce_register_additional_checkout_field' ) ) {
 			return;
 		}
+		woocommerce_register_additional_checkout_field(
+			array(
+				'id'       => self::BLOCK_TYPE_FIELD,
+				'label'    => __( 'I am buying as', 'solve-rs-fiskalizacija' ),
+				'location' => 'order',
+				'type'     => 'select',
+				'required' => false,
+				'options'  => array(
+					array(
+						'value' => 'individual',
+						'label' => __( 'Individual', 'solve-rs-fiskalizacija' ),
+					),
+					array(
+						'value' => 'business',
+						'label' => __( 'Company', 'solve-rs-fiskalizacija' ),
+					),
+				),
+			)
+		);
+		woocommerce_register_additional_checkout_field(
+			array(
+				'id'         => self::BLOCK_MB_FIELD,
+				'label'      => __( 'Company registration number (MB)', 'solve-rs-fiskalizacija' ),
+				'location'   => 'order',
+				'type'       => 'text',
+				'required'   => false,
+				'attributes' => array(
+					'maxLength'    => 8,
+					'autocomplete' => 'off',
+				),
+			)
+		);
 		woocommerce_register_additional_checkout_field(
 			array(
 				'id'         => self::BLOCK_FIELD,
@@ -108,6 +166,10 @@ final class Solve_Rs_Fisk_Checkout {
 	 * @param mixed    $value  Value.
 	 */
 	public static function validate_block_field( $errors, $key, $value ) {
+		if ( self::BLOCK_MB_FIELD === $key && '' !== trim( (string) $value ) && ! preg_match( '/^\d{8}$/', preg_replace( '/\D/', '', (string) $value ) ) ) {
+			$errors->add( 'solve_rs_invalid_mb', __( 'The company registration number (MB) has 8 digits.', 'solve-rs-fiskalizacija' ) );
+			return;
+		}
 		if ( self::BLOCK_FIELD !== $key || '' === trim( (string) $value ) ) {
 			return;
 		}
@@ -123,10 +185,18 @@ final class Solve_Rs_Fisk_Checkout {
 	 * @param WP_Error $errors Errors.
 	 */
 	public static function validate_classic( $data, $errors ) {
-		if ( 'yes' === Solve_Rs_Fisk_Settings::get( 'pib_field' ) && ! empty( $data['billing_pib'] ) ) {
-			$pib = preg_replace( '/\D/', '', (string) $data['billing_pib'] );
-			if ( ! self::is_valid_pib( $pib ) ) {
+		if ( 'yes' === Solve_Rs_Fisk_Settings::get( 'pib_field' ) ) {
+			$pib     = preg_replace( '/\D/', '', (string) ( isset( $data['billing_pib'] ) ? $data['billing_pib'] : '' ) );
+			$mb      = preg_replace( '/\D/', '', (string) ( isset( $data['billing_mb'] ) ? $data['billing_mb'] : '' ) );
+			$company = 'business' === ( isset( $data['billing_customer_type'] ) ? $data['billing_customer_type'] : '' );
+			if ( ( '' !== $pib || $company ) && ! self::is_valid_pib( $pib ) ) {
 				$errors->add( 'solve_rs_invalid_pib', __( 'The tax number (PIB) is not valid: it has 9 digits and a control digit.', 'solve-rs-fiskalizacija' ) );
+			}
+			if ( $company && empty( $data['billing_company'] ) ) {
+				$errors->add( 'solve_rs_company_name', __( 'For a company, enter the company name.', 'solve-rs-fiskalizacija' ) );
+			}
+			if ( ( '' !== $mb || $company ) && ! preg_match( '/^\d{8}$/', $mb ) ) {
+				$errors->add( 'solve_rs_invalid_mb', __( 'The company registration number (MB) has 8 digits.', 'solve-rs-fiskalizacija' ) );
 			}
 		}
 		$missing = self::missing_stock();
@@ -142,7 +212,15 @@ final class Solve_Rs_Fisk_Checkout {
 	 * @throws \Automattic\WooCommerce\StoreApi\Exceptions\RouteException When there is not enough stock.
 	 */
 	public static function validate_block_stock( $order ) {
-		unset( $order );
+		// 1.0.4: a company needs the tax number (PIB) and registration number (MB).
+		if ( 'yes' === Solve_Rs_Fisk_Settings::get( 'pib_field' ) && $order instanceof WC_Order && 'business' === (string) $order->get_meta( '_wc_other/' . self::BLOCK_TYPE_FIELD )
+			&& class_exists( '\Automattic\WooCommerce\StoreApi\Exceptions\RouteException' ) ) {
+			$pib = preg_replace( '/\D/', '', (string) $order->get_meta( '_wc_other/' . self::BLOCK_FIELD ) );
+			$mb  = preg_replace( '/\D/', '', (string) $order->get_meta( '_wc_other/' . self::BLOCK_MB_FIELD ) );
+			if ( ! self::is_valid_pib( $pib ) || ! preg_match( '/^\d{8}$/', $mb ) ) {
+				throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException( 'solve_rs_company_ids', esc_html__( 'For a company, enter a valid tax number (PIB, 9 digits) and registration number (MB, 8 digits).', 'solve-rs-fiskalizacija' ), 400 );
+			}
+		}
 		$missing = self::missing_stock();
 		if ( $missing && class_exists( '\Automattic\WooCommerce\StoreApi\Exceptions\RouteException' ) ) {
 			throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException( 'solve_rs_out_of_stock', esc_html( self::stock_message( $missing ) ), 400 );

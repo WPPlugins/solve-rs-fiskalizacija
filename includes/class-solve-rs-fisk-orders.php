@@ -291,7 +291,10 @@ final class Solve_Rs_Fisk_Orders {
 			$stage = 'shipped';
 		} elseif ( in_array( $status, array( 'completed', 'delivered', 'isporuceno', 'isporučeno' ), true ) ) {
 			$stage = 'completed';
-		} elseif ( in_array( $status, array( 'cancelled', 'failed', 'trash' ), true ) ) {
+		} elseif ( 'failed' === $status ) {
+			// 1.0.4: a failed payment is not a cancelled order (the buyer can pay again).
+			$stage = 'payment_failed';
+		} elseif ( in_array( $status, array( 'cancelled', 'trash' ), true ) ) {
 			$stage = 'cancelled';
 		} elseif ( 'refunded' === $status ) {
 			$stage = 'refunded';
@@ -303,7 +306,47 @@ final class Solve_Rs_Fisk_Orders {
 		 * @param WC_Order $order Order.
 		 */
 		$stage = (string) apply_filters( 'solve_rs_fisk_order_stage', $stage, $order );
-		return in_array( $stage, array( 'pending', 'paid', 'shipped', 'completed', 'cancelled', 'refunded' ), true ) ? $stage : 'pending';
+		return in_array( $stage, array( 'pending', 'paid', 'shipped', 'completed', 'cancelled', 'refunded', 'payment_failed' ), true ) ? $stage : 'pending';
+	}
+
+	/**
+	 * Buyer type chosen at checkout (1.0.4): individual or business.
+	 *
+	 * @param WC_Order $order Order.
+	 * @return string|null individual, business or null when not chosen.
+	 */
+	public static function customer_type( $order ) {
+		$type = (string) $order->get_meta( Solve_Rs_Fisk_Checkout::META_TYPE );
+		if ( '' === $type ) {
+			$type = (string) $order->get_meta( '_wc_other/' . Solve_Rs_Fisk_Checkout::BLOCK_TYPE_FIELD );
+		}
+		return in_array( $type, array( 'individual', 'business' ), true ) ? $type : null;
+	}
+
+	/**
+	 * Company registration number (MB): our field, then fields of other plugins.
+	 *
+	 * @param WC_Order $order Order.
+	 * @return string|null Eight digits or null.
+	 */
+	public static function mb( $order ) {
+		$candidates = array(
+			$order->get_meta( Solve_Rs_Fisk_Checkout::META_MB ),
+			$order->get_meta( '_wc_other/' . Solve_Rs_Fisk_Checkout::BLOCK_MB_FIELD ),
+		);
+		foreach ( $order->get_meta_data() as $meta ) {
+			$data = $meta->get_data();
+			if ( isset( $data['key'] ) && preg_match( '/(^|_)(mb|maticni_broj|maticni|company_id|registration_number|billing_mb)$/i', (string) $data['key'] ) ) {
+				$candidates[] = $data['value'];
+			}
+		}
+		foreach ( $candidates as $value ) {
+			$digits = preg_replace( '/\D/', '', is_scalar( $value ) ? (string) $value : '' );
+			if ( 8 === strlen( $digits ) ) {
+				return $digits;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -412,6 +455,8 @@ final class Solve_Rs_Fisk_Orders {
 				'phone'   => $order->get_billing_phone() ? self::cut( $order->get_billing_phone(), 60 ) : null,
 				'company' => $order->get_billing_company() ? self::cut( $order->get_billing_company(), 200 ) : null,
 				'pib'     => self::pib( $order ),
+				'type'    => self::customer_type( $order ),
+				'mb'      => self::mb( $order ),
 				'address' => $order->get_billing_address_1() ? self::cut( $order->get_billing_address_1(), 300 ) : null,
 				'city'    => $order->get_billing_city() ? self::cut( $order->get_billing_city(), 100 ) : null,
 			),

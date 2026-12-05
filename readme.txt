@@ -4,7 +4,7 @@ Tags: fiskalizacija, fiskalni racun, woocommerce, serbia, esir
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -109,6 +109,10 @@ The plugin tries again after 1 minute, 5 minutes, 30 minutes and up to 12 hours.
 4. Order actions: send the fiscal receipt PDF to the customer.
 
 == Changelog ==
+
+= 1.0.4 =
+* Checkout: buy as an individual or a company; a company enters the tax number (PIB) and registration number (MB), which go to the customer in Solve.rs.
+* A failed payment is no longer sent as a cancelled order: the pro forma invoice stays and the buyer can pay again.
 
 = 1.0.3 =
 * An unpaid order with a pro forma invoice can be cancelled automatically when Solve.rs cancels it (the pro forma was not paid on time); the stock goes back.
