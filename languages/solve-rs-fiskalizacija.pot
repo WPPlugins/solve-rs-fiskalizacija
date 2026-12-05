@@ -802,6 +802,10 @@ msgstr ""
 msgid "Fiscal receipt was not sent to the customer: %s"
 msgstr ""
 
+#: includes/class-solve-rs-fisk-webhook.php:188
+msgid "Solve.rs cancelled the order: the pro forma invoice was not paid on time."
+msgstr ""
+
 #. translators: %s: error message from Solve.rs.
 #: includes/class-solve-rs-fisk-webhook.php:188
 #, php-format

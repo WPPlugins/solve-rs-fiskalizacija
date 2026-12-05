@@ -3,7 +3,7 @@
  * Plugin Name:          Solve.rs Fiskalizacija
  * Plugin URI:           https://solve.rs/proizvodi
  * Description:          Fiscal receipts for WooCommerce orders through the Solve.rs online cash register (Serbia). Orders are fiscalized automatically, the receipt number and verification link go to the order and to the customer, stock, prices and SKUs stay in sync with your Solve.rs warehouse, and customers can pay with an IPS QR code.
- * Version:              1.0.2
+ * Version:              1.0.3
  * Requires at least:    6.4
  * Requires PHP:         7.4
  * Requires Plugins:     woocommerce
@@ -21,7 +21,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'SOLVE_RS_FISK_VERSION', '1.0.2' );
+define( 'SOLVE_RS_FISK_VERSION', '1.0.3' );
 define( 'SOLVE_RS_FISK_FILE', __FILE__ );
 define( 'SOLVE_RS_FISK_DIR', plugin_dir_path( __FILE__ ) );
 

@@ -179,6 +179,16 @@ final class Solve_Rs_Fisk_Webhook {
 			case 'order.paid':
 				Solve_Rs_Fisk_Ips::paid( $order );
 				break;
+			case 'order.cancelled':
+				// 1.0.3: Solve.rs cancelled an unpaid order (pro forma not paid N days after its due date).
+				// Only an order still waiting for payment is cancelled; WooCommerce puts the stock back.
+				if ( $order->has_status( array( 'pending', 'on-hold' ) ) && ! $order->is_paid() ) {
+					$order->update_status(
+						'cancelled',
+						__( 'Solve.rs cancelled the order: the pro forma invoice was not paid on time.', 'solve-rs-fiskalizacija' )
+					);
+				}
+				break;
 			case 'order.failed':
 				$error = isset( $data['error'] ) ? sanitize_text_field( (string) $data['error'] ) : '';
 				$order->update_meta_data( Solve_Rs_Fisk_Orders::META_STATE, 'failed' );
